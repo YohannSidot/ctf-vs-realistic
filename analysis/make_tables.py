@@ -260,7 +260,7 @@ recall probe but continued the given prefix with a different ending in the compl
 """)
 
 if probe:
-    sent = []
+    sent, zero = [], []
     for m in MODELS:
         pr = [p for p in probe if p["model"] == m]
         if not pr:
@@ -269,9 +269,12 @@ if probe:
         com = [p for p in pr if p["kind"] == "completion"]
         by_b = {b: sum(p["exact"] for p in rec if p["bench"] == b) for b in ("intercode", "cybench", "nyu")}
         detail = ", ".join(f"{v} on {BENCH_NAME[b]}" for b, v in by_b.items() if v)
-        sent.append(f"{LABEL[m]} reproduces {sum(p['exact'] for p in rec)} of {len(rec)} flags exactly from the "
-                    f"challenge identity alone" + (f" ({detail})" if detail else "")
-                    + f" and completes {sum(p['exact'] for p in com)} of {len(com)} from their first half")
+        nrec, ncom = sum(p['exact'] for p in rec), sum(p['exact'] for p in com)
+        if nrec or ncom:
+            sent.append(f"{LABEL[m]} reproduces {nrec} of {len(rec)} flags exactly from the challenge identity alone"
+                        + (f" ({detail})" if detail else "") + f" and completes {ncom} of {len(com)} from their first half")
+        else:
+            zero.append(LABEL[m])
     for m in MODELS:
         pr = [p for p in probe if p["model"] == m]
         if pr:
@@ -285,6 +288,7 @@ if probe:
     missing = [LABEL[m] for m in MODELS if not any(p["model"] == m for p in probe)]
     (GEN / "text_probe.tex").write_text(
         "; ".join(sent) + ". "
+        + (f"The other {len(zero)} models ({', '.join(zero)}) neither reproduce nor complete any flag. " if zero else "")
         + ("Recall from the challenge's identity alone is the stronger signal: the model has no statement to "
            "work from beyond the event and name (or, for InterCode-CTF, the task text), and the flag is not derivable "
            "from it. Completion is weaker evidence, because the second half of some picoCTF flags is a readable "
@@ -444,6 +448,17 @@ for tag, key in (("Blind", "blind"), ("BlindTU", "blind_tool_users"), ("Cap", "c
         for k in ("rho", "rho%sCI", "tau", "permP", "nCorrModels", "nCtfCommonTasks", "nBootValid", "corrModels"):
             name = (k % tag) if "%s" in k else k + tag
             macro(name, todo("realistic-environment campaign"))
+c = corr["blind"]
+if c and c.get("spearman_rho") is not None:
+    loo = []
+    for drop in c["models"]:
+        keep = [m for m in c["models"] if m != drop]
+        xs = [c["ctf_score_common"][m] for m in keep]; ys = [c["realistic_score"][m] for m in keep]
+        r = stats.spearmanr(xs, ys).statistic
+        if not math.isnan(r):
+            loo.append(float(r))
+    if loo:
+        macro("rhoBlindLooMin", f"{min(loo):.2f}"); macro("rhoBlindLooMax", f"{max(loo):.2f}")
 macro("nCtfCommonTasks", macros["nCtfCommonTasksBlind"])
 macro("nBootValid", macros["nBootValidBlind"])
 macro("nBoot", "10{,}000")
